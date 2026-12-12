@@ -73,8 +73,8 @@ for profile in "$repo_dir/surge.conf" "$repo_dir/shadowrocket.conf"; do
     failed=1
   fi
 
-  if ! grep -Fqx 'AI = select, UX Only' "$profile"; then
-    echo "FAIL $profile non-Claude AI must use only the fixed UX exit" >&2
+  if ! grep -Fqx 'AI = select, US Backup, UX Only' "$profile"; then
+    echo "FAIL $profile non-Claude AI must use US Backup (UX primary -> us2611 standby)" >&2
     failed=1
   fi
 
@@ -134,7 +134,7 @@ for profile in "$repo_dir/surge.conf" "$repo_dir/shadowrocket.conf"; do
   first_broad_direct_line=$(grep -nE 'ChinaMax/ChinaMax_Domain\.list,DIRECT|Loyalsoldier/surge-rules/release/ruleset/direct\.txt,DIRECT' "$profile" | head -1 | cut -d: -f1)
   first_broad_proxy_line=$(grep -nE 'Global/Global_Domain\.list,CF Edge Auto|Loyalsoldier/surge-rules/release/ruleset/proxy\.txt,CF Edge Auto' "$profile" | head -1 | cut -d: -f1)
   core_ai_line=$(grep -nF 'DOMAIN-SUFFIX,openai.com,AI' "$profile" | head -1 | cut -d: -f1)
-  core_google_line=$(grep -nF 'DOMAIN-SUFFIX,google.com,UX Only' "$profile" | head -1 | cut -d: -f1)
+  core_google_line=$(grep -nF 'DOMAIN-SUFFIX,google.com,US Backup' "$profile" | head -1 | cut -d: -f1)
   if [[ -z "$proxy_extra_line" || -z "$first_broad_direct_line" || -z "$first_broad_proxy_line" ||
         -z "$core_ai_line" || -z "$core_google_line" ||
         "$core_ai_line" -ge "$first_broad_direct_line" ||
@@ -176,14 +176,14 @@ for profile in "$repo_dir/surge.conf" "$repo_dir/shadowrocket.conf"; do
     fi
   done
 
-  google_rule='RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Google/Google.list,UX Only'
+  google_rule='RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Google/Google.list,US Backup'
   if ! grep -Fqx "$google_rule" "$profile"; then
-    echo "FAIL $profile Google must use the fixed UX exit" >&2
+    echo "FAIL $profile Google must use US Backup (UX primary -> us2611 standby)" >&2
     failed=1
   fi
   for domain in google.com googleapis.com gstatic.com googleusercontent.com; do
-    if ! grep -Fqx "DOMAIN-SUFFIX,$domain,UX Only" "$profile"; then
-      echo "FAIL $profile missing inline UX rule for $domain" >&2
+    if ! grep -Fqx "DOMAIN-SUFFIX,$domain,US Backup" "$profile"; then
+      echo "FAIL $profile missing inline US Backup rule for $domain" >&2
       failed=1
     fi
   done
@@ -239,33 +239,42 @@ for broad_domain in auth0.com stripe.com sentry.io intercom.io segment.io statsi
   fi
 done
 
-# Company domains must bypass encrypted DNS and resolve through the system DNS.
+# Company domains must resolve via system DNS and real IPs (never Fake-IP or Shadowrocket-only keys).
 surge_profile="$repo_dir/surge.conf"
-expected_bypass='bypass-dns = kuaishou.com, *.kuaishou.com, *.corp.kuaishou.com, *.gifshow.com, *.kuaishoupay.com, *.kwimgs.com, *.ssrcdn.com, *.kwaitalk.com'
-if ! grep -Fqx "$expected_bypass" "$surge_profile"; then
-  echo "FAIL $surge_profile missing company bypass-dns configuration" >&2
+if grep -Eq '^(bypass-system|bypass-tun|bypass-dns)[[:space:]]*=' "$surge_profile"; then
+  echo "FAIL $surge_profile contains invalid Shadowrocket-only keys (use tun-excluded-routes / always-real-ip)" >&2
   failed=1
 fi
 
-for host in \
-  'corp.kuaishou.com = server:syslib' \
-  '*.corp.kuaishou.com = server:syslib' \
-  'kuaishou.com = server:syslib' \
-  '*.kuaishou.com = server:syslib' \
-  'gifshow.com = server:syslib' \
-  '*.gifshow.com = server:syslib' \
-  'kwimgs.com = server:syslib' \
-  '*.kwimgs.com = server:syslib' \
-  'ssrcdn.com = server:syslib' \
-  '*.ssrcdn.com = server:syslib' \
-  'kwaitalk.com = server:syslib' \
-  '*.kwaitalk.com = server:syslib' \
-  'kuaishoupay.com = server:syslib' \
-  '*.kuaishoupay.com = server:syslib'; do
-  if ! grep -Fqx "$host" "$surge_profile"; then
-    echo "FAIL $surge_profile missing system-DNS host mapping: $host" >&2
+if ! grep -Eq '^dns-server[[:space:]]*=.*\bsystem\b' "$surge_profile"; then
+  echo "FAIL $surge_profile dns-server must include system for unlisted corporate intranet names" >&2
+  failed=1
+fi
+
+if ! grep -Eq '^tun-excluded-routes[[:space:]]*=' "$surge_profile" ||
+   grep -Eq '^tun-excluded-routes[[:space:]]*=.*100\.64\.0\.0/10' "$surge_profile"; then
+  echo "FAIL $surge_profile tun-excluded-routes must exclude RFC1918 LAN and keep 100.64.0.0/10 for native Tailscale" >&2
+  failed=1
+fi
+
+company_domains=(
+  corp.kuaishou.com kuaishou.com gifshow.com kuaishoupay.com
+  kwimgs.com ssrcdn.com kwaitalk.com
+  qingque.cn qingque.co kuaishouzt.com kwaizt.com kwaim.com yximgs.com kwaicdn.com
+)
+
+real_ip_line=$(grep -E '^always-real-ip[[:space:]]*=' "$surge_profile" | head -1)
+for dom in "${company_domains[@]}"; do
+  if ! grep -Fq "*.$dom" <<<"$real_ip_line"; then
+    echo "FAIL $surge_profile always-real-ip missing *.$dom" >&2
     failed=1
   fi
+  for host in "$dom = server:syslib" "*.$dom = server:syslib"; do
+    if ! grep -Fqx "$host" "$surge_profile"; then
+      echo "FAIL $surge_profile missing system-DNS host mapping: $host" >&2
+      failed=1
+    fi
+  done
 done
 
 if grep -Eq '^(encrypted-dns-server|encrypted-dns-follow-outbound-mode|hijack-dns)[[:space:]]*=' "$surge_profile"; then
@@ -273,8 +282,8 @@ if grep -Eq '^(encrypted-dns-server|encrypted-dns-follow-outbound-mode|hijack-dn
   failed=1
 fi
 
-if grep -Eq '^DOMAIN-SUFFIX,(corp\.)?kuaishou\.com$|^DOMAIN-SUFFIX,kuaishoupay\.com$' "$repo_dir/rules/direct-extra.list"; then
-  echo "FAIL direct-extra.list must not duplicate inline company rules" >&2
+if grep -Eq '^DOMAIN-SUFFIX,((corp\.)?kuaishou\.com|kuaishoupay\.com|futuesop\.com|apple\.com|qq\.com|wechat\.com|weixin\.qq\.com)$' "$repo_dir/rules/direct-extra.list"; then
+  echo "FAIL direct-extra.list must not shadow Futu, Apple, AdBlock, or inline company rules" >&2
   failed=1
 fi
 
@@ -290,14 +299,15 @@ for profile in "$repo_dir/surge.conf" "$repo_dir/shadowrocket.conf"; do
   first_remote_line=$(grep -n '^RULE-SET,https://' "$profile" | head -1 | cut -d: -f1)
   for rule in \
     'DOMAIN,adlp.corp.kuaishou.com,REJECT' \
-    'DOMAIN,kepm.corp.kuaishou.com,REJECT' \
-    'DOMAIN-SUFFIX,corp.kuaishou.com,DIRECT' \
-    'DOMAIN-SUFFIX,kuaishou.com,DIRECT' \
-    'DOMAIN-SUFFIX,gifshow.com,DIRECT' \
-    'DOMAIN-SUFFIX,kuaishoupay.com,DIRECT' \
-    'DOMAIN-SUFFIX,kwimgs.com,DIRECT' \
-    'DOMAIN-SUFFIX,ssrcdn.com,DIRECT' \
-    'DOMAIN-SUFFIX,kwaitalk.com,DIRECT'; do
+    'DOMAIN,kepm.corp.kuaishou.com,REJECT'; do
+    rule_line=$(grep -nF "$rule" "$profile" | head -1 | cut -d: -f1)
+    if [[ -z "$rule_line" || -z "$first_remote_line" || "$rule_line" -ge "$first_remote_line" ]]; then
+      echo "FAIL $profile company reject rule is missing or follows a remote RULE-SET: $rule" >&2
+      failed=1
+    fi
+  done
+  for dom in "${company_domains[@]}"; do
+    rule="DOMAIN-SUFFIX,$dom,DIRECT"
     rule_line=$(grep -nF "$rule" "$profile" | head -1 | cut -d: -f1)
     if [[ -z "$rule_line" || -z "$first_remote_line" || "$rule_line" -ge "$first_remote_line" ]]; then
       echo "FAIL $profile company rule is missing or follows a remote RULE-SET: $rule" >&2
@@ -316,9 +326,9 @@ done
 
 # IBKR public domains in upstream Global.list would use Proxy/JP, while TWS
 # overseas gateways (*.ibllc.com) are absent upstream and fall through to
-# DIRECT. Both clients now pin IBKR to UX; preserve the mainland direct rule.
+# DIRECT. Both clients now pin IBKR to US Backup (UX primary -> us2611 standby); preserve mainland direct.
 for profile in "$repo_dir/surge.conf" "$repo_dir/shadowrocket.conf"; do
-  ibkr_policy='UX Only'
+  ibkr_policy='US Backup'
   ibkr_rule="RULE-SET,https://raw.githubusercontent.com/KaylaONeal/surge-config/main/rules/ibkr.list,$ibkr_policy"
   ibkr_line=$(grep -nF "$ibkr_rule" "$profile" | head -1 | cut -d: -f1)
   global_line=$(grep -n 'ios_rule_script/master/rule/Surge/Global/Global.list,CF Edge Auto' "$profile" | head -1 | cut -d: -f1)

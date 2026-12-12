@@ -42,3 +42,7 @@ DOMAIN-SUFFIX,dexscreener.com
 # Ondo Finance docs (Vercel): China direct cuts the TLS handshake (2026-10-19, us1/kr return 200).
 # arbitrage reads its rule pages as a research feed.
 DOMAIN-SUFFIX,ondo.finance
+
+# Overseas sites observed timing out on FINAL,DIRECT in phone logs (2026-12-12).
+DOMAIN-SUFFIX,allthingsassets.com
+DOMAIN-SUFFIX,priceai.cc

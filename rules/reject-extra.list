@@ -1,8 +1,10 @@
 #!name=Reject-Extra
 #!desc=Personal and work domains that must be rejected
-#!updated=2026-08-31
+#!updated=2026-12-12
 
 DOMAIN,adlp.corp.kuaishou.com
 DOMAIN,kepm.corp.kuaishou.com
 DOMAIN-SUFFIX,ksapisrv.com
+# Blocked Google AdMob / Firebase ad measurement endpoints that time out on DIRECT.
+DOMAIN-SUFFIX,app-ads-services.com
 

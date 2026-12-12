@@ -19,6 +19,8 @@ required=(
   HY2_USERNAME HY2_PASSWORD
   EDGETUNNEL_UUID
   HTTP_API_KEY
+  US2611_HTTPS_PASSWORD
+  US2611_HYSTERIA_PASSWORD
 )
 
 while IFS='=' read -r name value || [[ -n "$name" ]]; do

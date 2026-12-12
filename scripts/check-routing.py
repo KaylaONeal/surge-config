@@ -8,12 +8,16 @@ from urllib.parse import parse_qs, urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 PREFIX = 'https://raw.githubusercontent.com/KaylaONeal/surge-config/main/'
 US1_LEAVES = {'US HY2 02', 'US HY2 01', 'US HTTPS 01'}
-UX_LEAVES = {'UX HY2 Direct'}
+UX_LEAVES = {'UX HY2 Direct', 'UX HTTPS Direct'}
+US2611_LEAVES = {'US2611 HTTPS', 'US2611 HY2'}
 PINNED_ENDPOINTS = {
     'US HTTPS 01': ('https', 'us1.fallback.page', '443'),
     'US HY2 01': ('hysteria2', '139.196.52.175', '36000'),
     'US HY2 02': ('hysteria2', 'us2.fallback.page', '4444'),
     'UX HY2 Direct': ('hysteria2', '192.3.243.194', '5000'),
+    'UX HTTPS Direct': ('https', 'hy.fallback.page', '8443'),
+    'US2611 HTTPS': ('https', 'us2611.fallback.page', '443'),
+    'US2611 HY2': ('hysteria2', 'us2611.fallback.page', '4444'),
 }
 CLAUDE_DOMAINS = {'anthropic.com', 'claude.ai', 'claude.com', 'claudeusercontent.com',
                   'claude.site', 'claudemcpclient.com', 'claudemcpcontent.com'}
@@ -24,7 +28,12 @@ def check(profile):
     section = None
     for raw in profile.read_text().splitlines():
         line = raw.strip()
-        if not line or line.startswith('#'):
+        if not line:
+            continue
+        req_match = re.match(r'^#!REQUIREMENT\s+\S+\s+(.*)$', line)
+        if req_match:
+            line = req_match.group(1).strip()
+        elif line.startswith('#'):
             continue
         if line.startswith('['):
             section = line
@@ -50,6 +59,8 @@ def check(profile):
         if (parts[1] in {'us1.fallback.page', 'us2.fallback.page', '35.212.192.172'}
                 or parts[1:3] == ['139.196.52.175', '36000']):
             assert name in US1_LEAVES, (profile.name, name, 'untracked us1 proxy alias')
+        if parts[1] in {'us2611.fallback.page', '35.212.163.67'}:
+            assert name in US2611_LEAVES, (profile.name, name, 'untracked us2611 proxy alias')
         assert not any(re.match(r'underlying-proxy\s*=', p) for p in parts), (profile.name, name, 'proxy chaining needs quota-aware review')
     for name, parts in groups.items():
         members = [p for p in parts[1:] if '=' not in p]
@@ -81,18 +92,29 @@ def check(profile):
     for name in groups:
         if name not in {'Claude', 'US Only'}:
             assert not exits(name) & US1_LEAVES, (profile.name, name, 'non-Claude group can consume us1 quota')
+    # us2611 has a 190 GiB/mo cap: strictly cold standby inside US Backup (and AI via US Backup) ONLY.
+    us2611_allowed_groups = {'US Backup', 'AI'}
+    for name in groups:
+        if name not in us2611_allowed_groups:
+            assert not exits(name) & US2611_LEAVES, (profile.name, name, 'bulk/general group must never touch us2611 quota')
     assert not {'US HTTPS Auto', 'US HTTPS 02', 'US TUIC 01', 'US HY2 Relay 01'} & policies
     assert groups['US Only'][0] == ('smart' if profile.name == 'surge.conf' else 'url-test')
     assert groups['Claude'] == ['select', 'US Only']
+    assert groups['UX Only'][:3] == ['fallback', 'UX HY2 Direct', 'UX HTTPS Direct']
     assert exits('UX Only') == UX_LEAVES, (profile.name, 'UX must retain only verified 192.3.243.194 transports')
+    assert groups['US Backup'][:4] == ['fallback', 'UX Only', 'US2611 HTTPS', 'US2611 HY2'], (
+        profile.name, 'US Backup must strictly be fallback with UX Only before us2611 standby')
+    assert exits('US Backup') == UX_LEAVES | US2611_LEAVES
     assert exits('US Auto') == UX_LEAVES
     assert exits('Fastest') == UX_LEAVES | {'KR HTTPS 01'}
-    assert groups['AI'] == ['select', 'UX Only']
+    assert groups['AI'] == ['select', 'US Backup', 'UX Only']
     assert groups['Download'] == ['select', 'UX Only', 'CF Edge Auto']
-    assert groups['YouTube'] == ['select', 'UX Only', 'CF Edge Auto'], 'YouTube defaults to UX with CF selectable'
+    assert groups['YouTube Auto'][:3] == ['fallback', 'UX Only', 'CF Edge Auto']
+    assert groups['YouTube'] == ['select', 'YouTube Auto', 'UX Only', 'CF Edge Auto'], 'YouTube uses UX->CF fallback without us1/us2611'
     cf_leaves = {line.split('=', 1)[0].strip() for line in sections['[Proxy]']
                  if line.startswith('CF Edge ')}
-    assert len(cf_leaves) == 7, (profile.name, 'must retain all seven CF ingress nodes')
+    assert cf_leaves == {'CF Edge CU 01', 'CF Edge CU 02', 'CF Edge CU 03', 'CF Edge CU 04'}, (
+        profile.name, 'expected 4 verified HKG CU ingress leaves', cf_leaves)
     assert groups['CF Edge Auto'][0] == 'url-test'
     assert 'interval = 7200' in groups['CF Edge Auto']
     assert exits('CF Edge Auto') == cf_leaves, (profile.name, 'CF Auto must retry only within CF')
@@ -113,9 +135,6 @@ def check(profile):
         for line in sections['[Proxy]']:
             if line.startswith('CF Edge '):
                 assert 'test-url=http://www.gstatic.com/generate_204' in line, 'CF must test external forwarding'
-    for region in ('SG', 'US'):
-        members = [p for p in groups[f'CF {region} Auto'][1:] if '=' not in p]
-        assert all(p.endswith(' ' + region) for p in members), members
 
     for exchange in ('Bybit', 'Binance'):
         assert groups[exchange] == ['select', 'KR HTTPS 01'], (profile.name, exchange, 'exit must stay on verified KR node')
@@ -166,26 +185,28 @@ def check(profile):
     download_hosts = ('persistent.oaistatic.com', 'releases.openai.com',
                       'downloads.claude.ai', 'herdr.dev', 'registry.npmjs.org',
                       'release-assets.githubusercontent.com', 'objects.githubusercontent.com',
-                      'github-releases.githubusercontent.com')
+                      'github-releases.githubusercontent.com',
+                      'storage.googleapis.com', 'dl.google.com')
     cases = {
         **dict.fromkeys(('ntfyx.me', 'staging.ntfyx.me', 'api.ntfyx.me',
                         'api.staging.ntfyx.me', 'app.ntfyx.me', 'app.staging.ntfyx.me',
                         'gateway.ntfyx.me', 'gateway.staging.ntfyx.me', 'status.ntfyx.me',
                         'quant.fallback.page', 'llm-api.fallback.page', 'share.fallback.page',
                         'arb.fallback.page', 'discord.fallback.page',
-                        'config.fallback.page'), 'UX Only'),
+                        'config.fallback.page'), 'US Backup'),
         'notntfyx.me': 'DIRECT', 'ntfyx.me.example': 'DIRECT',
         'quant.fallback.page.example': 'DIRECT', 'unrelated.fallback.page': 'DIRECT',
         'llm-api.fallback.page.example': 'DIRECT', 'sub.llm-api.fallback.page': 'DIRECT',
         **dict.fromkeys(google_ai_hosts, 'AI'),
         **dict.fromkeys(download_hosts, 'Download'),
+        'edgedl.me.gvt1.com': 'Download', 'r1.gvt2.com': 'Download',
         'muse.ai': 'AI', 'auth.muse.ai': 'AI', 'api.muse.ai': 'AI',
         'www.facebook.com': 'AI', 'www.instagram.com': 'AI', 'auth.meta.com': 'AI',
+        'humb.apple.com': 'AI',
         'notmuse.ai': 'DIRECT', 'muse.ai.example': 'DIRECT',
         'api.openai.com': 'AI', 'api.anthropic.com': 'Claude',
         'cdn.oaistatic.com': 'AI', 'notreleases.openai.com': 'AI',
-        'storage.googleapis.com': 'UX Only',
-        'androidpublisher.googleapis.com': 'UX Only',
+        'androidpublisher.googleapis.com': 'US Backup',
         'releases.openai.com.example': 'DIRECT',
         'sub.registry.npmjs.org': 'DIRECT',
         'notherdr.dev': 'DIRECT', 'herdr.dev.example': 'DIRECT',
@@ -204,6 +225,8 @@ def check(profile):
         'backpack.app': 'CF Edge Auto', 'api.binance.com': 'Binance',
         'www.okx.com': 'CF Edge Auto', 'app.hyperliquid.xyz': 'CF Edge Auto',
         'api.jup.ag': 'CF Edge Auto', 'www.coingecko.com': 'CF Edge Auto',
+        'www.allthingsassets.com': 'CF Edge Auto', 'priceai.cc': 'CF Edge Auto',
+        'fapi.asterdex.com': 'KR Auto',
         'www.binance.com': 'Binance', 'fapi.binance.com': 'Binance',
         'dapi.binance.com': 'Binance', 'stream.binance.com': 'Binance',
         'data.binance.vision': 'Binance', 'public.bnbstatic.com': 'Binance',
@@ -214,20 +237,26 @@ def check(profile):
         'www.bytick.com': 'Bybit', 'www.by-tick.com': 'Bybit',
         'fh-static.bycsi.com': 'Bybit',
         'notbybit.com': 'DIRECT', 'bybit.com.example': 'DIRECT',
-        'www.google.com': 'UX Only', 'maps.googleapis.com': 'UX Only',
-        'www.gstatic.com': 'UX Only', 'lh3.googleusercontent.com': 'UX Only',
+        'www.google.com': 'US Backup', 'maps.googleapis.com': 'US Backup',
+        'www.gstatic.com': 'US Backup', 'lh3.googleusercontent.com': 'US Backup',
         'chatgpt.com': 'AI', 'claude.ai': 'Claude',
-        **dict.fromkeys(('ibkr.com', 'www.interactivebrokers.com', 'gateway.ibllc.com'), 'UX Only'),
+        **dict.fromkeys(('ibkr.com', 'www.interactivebrokers.com', 'gateway.ibllc.com'), 'US Backup'),
         'gateway.ibllc.com.cn': 'DIRECT', 'notibkr.com': 'DIRECT', 'ibkr.com.example': 'DIRECT',
         'morpho.org': 'CF Edge Auto', 'api.morpho.org': 'CF Edge Auto',
         'www.taobao.com': 'DIRECT', 'kdb.corp.kuaishou.com': 'DIRECT',
-        'adlp.corp.kuaishou.com': 'REJECT', 'unknown.example': 'DIRECT',
+        'kim-api1.qingque.cn': 'DIRECT', 'kim-api1.qingque.co': 'DIRECT',
+        'open.kuaishouzt.com': 'DIRECT', 'api.kwaizt.com': 'DIRECT',
+        'im-download.kwaim.com': 'DIRECT', 'h1.static.yximgs.com': 'DIRECT',
+        'v11.kwaicdn.com': 'DIRECT', 'xyzcdn.net': 'DIRECT',
+        'amap.com': 'DIRECT', 'bilivideo.com': 'DIRECT',
+        'adlp.corp.kuaishou.com': 'REJECT', 'muf.app-ads-services.com': 'REJECT',
+        'unknown.example': 'DIRECT',
         'notbackpack.exchange': 'DIRECT', 'backpack.exchange.example': 'DIRECT',
         'api.cloudflare.com': 'DIRECT',
         'quant-kclaw.pages.dev': 'DIRECT',
         **dict.fromkeys(('trade.futunn.com', 'openapi.futunn.com', 'api5.futunn.com',
                         'q.futunn.com', 'collect.futunn.com', 'fututrade.com',
-                        'api.fututrade.com', 'qtcardfthk.futufin.com',
+                        'api.fututrade.com', 'qtcardfthk.futufin.com', 'futuesop.com',
                         'www.futuhk.com', 'cdn.futustatic.com', 'www.moomoo.com',
                         'collect.us.moomoocrypto.com'), 'Futu'),
         'notfutunn.com': 'DIRECT', 'futunn.com.example': 'DIRECT',
@@ -270,11 +299,16 @@ def check(profile):
         assert process_rule not in original, 'macOS process rule must not enter Shadowrocket'
     if profile.name == 'surge.conf':
         cases.update(dict.fromkeys(('argotunnel.com', 'region1.v2.argotunnel.com',
-                                   'region2.v2.argotunnel.com'), 'UX Only'))
-        tunnel_rule = 'DOMAIN-SUFFIX,argotunnel.com,UX Only'
+                                   'region2.v2.argotunnel.com'), 'US Backup'))
+        cases['pro15-rex.tail2127dd.ts.net'] = 'Tailscale'
+        cases['air-rex.tail2127dd.ts.net'] = 'Tailscale'
+        tunnel_rule = 'DOMAIN-SUFFIX,argotunnel.com,US Backup'
         assert original.count(tunnel_rule) == 1, (profile.name, 'missing native tunnel route')
         assert all(original.index(tunnel_rule) < i for i, line in enumerate(original)
                    if line.startswith(('RULE-SET,', 'DOMAIN-SET,'))), (profile.name, 'Tunnel route shadowed')
+        ts_rule = 'DOMAIN-SUFFIX,tail2127dd.ts.net,Tailscale'
+        lan_idx = next(i for i, line in enumerate(original) if '/Lan/Lan.list,DIRECT' in line)
+        assert original.index(ts_rule) < lan_idx, (profile.name, 'Tailscale rule shadowed by Lan.list')
     for domain in CLAUDE_DOMAINS:
         rule = f'DOMAIN-SUFFIX,{domain},Claude'
         assert original.count(rule) == 1, (profile.name, 'missing/duplicate Claude rule', domain)

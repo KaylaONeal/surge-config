@@ -23,17 +23,17 @@ path are registered in `infra show ux-node`.
 | Traffic | Policy | Default exit |
 |---|---|---|
 | Claude online services and API | `Claude` → `US Only` | `35.212.192.172` (us1) |
-| ChatGPT / OpenAI, Google AI and other AI services | `AI` → `UX Only` | `192.3.243.194` |
-| Google services | `UX Only` | `192.3.243.194` |
-| Codex / Claude installers, npm and GitHub release assets | `Download` | `UX Only` first; `CF Edge Auto` selectable |
-| YouTube web, API, video and thumbnails | `YouTube` | `UX Only` by default; `CF Edge Auto` selectable; no us1 candidate |
-| Named self-hosted services; Mac Cloudflare Tunnel connectors | `UX Only` | Native UX transport; no CF relay dependency |
+| ChatGPT / OpenAI, Google AI and other AI services | `AI` → `US Backup` (`UX Only` → `us2611`) | `192.3.243.194` (HY2 → HTTPS TCP); `35.212.163.67` cold standby |
+| Google core APIs / Search (bulk downloads excluded) | `US Backup` | `192.3.243.194` primary; `us2611` cold standby |
+| Codex / Claude installers, npm, GitHub releases and bulk Google downloads | `Download` | `UX Only` first; `CF Edge Auto` selectable (no us1/us2611) |
+| YouTube web, API, video and thumbnails | `YouTube` → `YouTube Auto` | `UX Only` → `CF Edge Auto` fallback; no us1 or us2611 candidate |
+| Named self-hosted services; Mac Cloudflare Tunnel connectors | `US Backup` | Native UX HY2/HTTPS primary; `us2611` cold standby; no CF relay |
 | Bybit login, API, WebSocket and assets | `Bybit` | `KR HTTPS 01`; no cross-country fallback |
 | Binance web, API, WebSocket and assets | `Binance` | `KR HTTPS 01`; no cross-country fallback |
-| Telegram, X, Backpack and other common overseas services | `CF Edge Auto` | Best available CF ingress; egress can change |
+| Telegram, X, Backpack and other common overseas services | `CF Edge Auto` | 4 Beijing Unicom HKG-verified CF ingress nodes |
 | Polymarket web / CLOB / Gamma / Perps | `CF HKG Auto` | Explicit measured-HK proxyIP pool |
 | Futu / moomoo domains and macOS Futu OpenD | `Futu`: `CF Edge Auto` → `DIRECT` | CF preferred; direct on failed CF health checks |
-| IBKR overseas sites and trading gateways | `UX Only` in both profiles | `192.3.243.194`; no us1 fallback |
+| IBKR overseas sites and trading gateways | `US Backup` in both profiles | `192.3.243.194` primary; `us2611` cold standby; no us1 |
 | IBKR mainland trading gateway (`*.ibllc.com.cn`) | `DIRECT` | DIRECT |
 | Domestic services | literal `DIRECT` rules | DIRECT |
 | Ads | `AdBlock` | REJECT, switchable to DIRECT |
@@ -545,3 +545,13 @@ To route one app through a proxy, add a rule for it. Do not switch the outbound
 mode globally.
 
 2026-10-24 arbitrage repair: `morpho.org` explicitly uses `CF Edge Auto`. The previous route failed TLS; the original GraphQL reader now returns a complete 169-market, two-page result and the forum RSS succeeds. The active Mac profile was backed up and changed by these two lines only; unrelated source changes were preserved and not published. Policy-specific external IP measured Singapore, despite the selected member label containing US. Preserve this exception in the next managed-profile publication.
+
+## 2026-12-12 Optimization & Phone Audit
+
+Measured on 2026-12-12 (Beijing China Unicom broadband + China Unicom 5G/LTE cellular; iPhone Surge 5.22.1 / Core 6009001):
+
+- **RackNerd (`192.3.243.194`) TCP fallback & tuning**: Added UID-isolated `ux-gost.service` (`gost 3.3.2` on TCP `8443`, SNI `hy.fallback.page`, native route `priority 11995`, explicit `1.1.1.1`/`8.8.8.8` resolver bypassing broken WARP) so `UX Only = fallback, UX HY2 Direct, UX HTTPS Direct` survives cellular UDP QoS without touching `us1` or `us2611` quota. Enabled kernel BBR + `fq` + `tcp_slow_start_after_idle=0`, renewed expired Let's Encrypt cert for `hy.fallback.page` with daily `ux-cert-renew.timer`, and raised Hysteria2 `quic.maxIdleTimeout` to `60s`.
+- **`us2611` (190 GiB/mo cap) strict isolation**: Added `US2611 HTTPS` (`443`) and `US2611 HY2` (`4444`) strictly as last-resort `fallback` members inside `US Backup = fallback, UX Only, US2611 HTTPS, US2611 HY2` for low-bandwidth critical traffic (`AI`, `IBKR`, `ntfyx.me`/`*.fallback.page`, core Google APIs). Bulk groups (`YouTube`, `YouTube Auto`, `Download`, `Proxy`, `Fastest`, `US Auto`, `CF Edge Auto`) exclude both `us1` and `us2611` (enforced by `scripts/check-routing.py`).
+- **CF Edge Beijing Unicom HKG pool**: Pruned 5 failed/LAX ingress leaves and replaced `CF Edge Auto` with 4 Beijing Unicom -> HKG verified leaves (`104.26.0.109`, `172.67.66.108`, `162.159.135.42`, `104.26.1.109`).
+- **Company intranet & Tailscale T1**: Replaced ignored Shadowrocket keys (`bypass-system`, `bypass-tun`, `bypass-dns`) in `surge.conf` with Surge-native `tun-excluded-routes` (excluding RFC1918 LAN while keeping `100.64.0.0/10` inside TUN for Surge native Tailscale), added `system` to `dns-server`, synced all 14 company domains (`corp.kuaishou.com`..`kwaicdn.com`, including `qingque.cn`/`qingque.co`/`kuaishouzt.com`/`kwaizt.com`/`kwaim.com`/`yximgs.com`) across `[Rule]`, `[Host]`, `always-real-ip`, and `skip-proxy`, placed `DOMAIN-SUFFIX,tail2127dd.ts.net,Tailscale` ahead of `Lan.list`, and removed shadowing entries (`futuesop.com`, `apple.com`, `qq.com`, `wechat.com`, `weixin.qq.com`) from `rules/direct-extra.list`.
+- **Managed iOS LAN control**: Uploaded `HTTP_API_KEY`, `US2611_HTTPS_PASSWORD`, and `US2611_HYSTERIA_PASSWORD` to `surge-config-service` Worker, enabled `#!IOS-ONLY` `http-api` (`6171`) and `external-controller-access` (`6170`) in `surge.conf`, and added `scripts/phone-surge.py` for secret-safe remote inspection.

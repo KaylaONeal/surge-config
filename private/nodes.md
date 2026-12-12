@@ -83,3 +83,10 @@ country, but cannot force the Worker to keep that egress forever.
 The old JP name was incorrect: both HTTPS SNI variants reached the same US
 exit. It is now `US HTTPS 02`, and `JP Auto` is renamed `US HTTPS Auto`.
 There is no verified Japan exit in the current inventory.
+
+## 2026-12-12 additions and Beijing Unicom measurements
+
+- `UX HY2 Direct` (`192.3.243.194:5000/udp`, SNI `hy.fallback.page`): fresh Let's Encrypt EC-256 cert valid through 2027-03-12; `quic.maxIdleTimeout: 60s`; BBR enabled on host.
+- `UX HTTPS Direct` (`hy.fallback.page:8443/tcp`, `ux-gost.service`, `gost 3.3.2`, UID-isolated `priority 11995`): direct Beijing Unicom probe observed `192.3.243.194 / US` (LAX), strict TLS verified, HTTP 407 unauth, gstatic 204, OpenAI 401.
+- `US2611 HTTPS` (`us2611.fallback.page:443/tcp`) and `US2611 HY2` (`us2611.fallback.page:4444/udp`): GCP `us-west1-c` (`35.212.163.67`, 190 GiB/mo guarded); direct probe observed `35.212.163.67 / US` (SEA), TCP 209 ms, gstatic 204 in 760 ms. Strictly cold standby in `US Backup`.
+- `CF Edge CU 01..04` (`104.26.0.109`, `172.67.66.108`, `162.159.135.42`, `104.26.1.109`): all 4 measured landing on CF `HKG` colo from Beijing Unicom (TCP 174–239 ms, HTTP 200 on `edge-bcd7d61c.pages.dev`).
