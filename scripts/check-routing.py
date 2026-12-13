@@ -149,7 +149,7 @@ def check(profile):
             if line.startswith('CF Edge '):
                 assert 'test-url=http://www.gstatic.com/generate_204' in line, 'CF must test external forwarding'
 
-    for exchange in ('Bybit', 'Binance'):
+    for exchange in ('Bybit', 'Binance', 'Gate'):
         assert groups[exchange] == ['select', 'KR HTTPS 01'], (profile.name, exchange, 'exit must stay on verified KR node')
 
     rules = []
@@ -244,6 +244,12 @@ def check(profile):
         'dapi.binance.com': 'Binance', 'stream.binance.com': 'Binance',
         'data.binance.vision': 'Binance', 'public.bnbstatic.com': 'Binance',
         'notbinance.com': 'DIRECT', 'binance.com.example': 'DIRECT',
+        'api.gateio.ws': 'Gate', 'fx-ws.gateio.ws': 'Gate', 'gateio.ws': 'Gate',
+        'www.gate.io': 'Gate', 'ws.gate.io': 'Gate',
+        'www.gate.com': 'Gate', 'api.gate.com': 'Gate',
+        'api-testnet.gateapi.io': 'Gate', 'www.gate.tv': 'Gate',
+        'notgateio.ws': 'DIRECT', 'gateio.ws.example': 'DIRECT',
+        'notgate.com': 'DIRECT', 'gate.com.example': 'DIRECT',
         'www.bybit.com': 'Bybit', 'api.bybit.com': 'Bybit',
         'stream.bybit.com': 'Bybit', 'api2.bybit.com': 'Bybit',
         'www.bybitglobal.com': 'Bybit', 'www.bybit.global': 'Bybit',
@@ -371,6 +377,7 @@ def check(profile):
              '/ruleset/proxy.txt', 'Global_Domain.list', '/Global/Global.list')
     exchange_hosts = dict.fromkeys(bybit_hosts, 'Bybit')
     exchange_hosts.update(dict.fromkeys(('binance.com', 'binance.vision', 'bnbstatic.com'), 'Binance'))
+    exchange_hosts.update(dict.fromkeys(('gateio.ws', 'gate.io', 'gate.com', 'gateapi.io', 'gate.tv'), 'Gate'))
     for host, policy in exchange_hosts.items():
         rule = f'DOMAIN-SUFFIX,{host},{policy}'
         assert original.count(rule) == 1, (profile.name, 'missing/duplicate inline exchange rule', host)

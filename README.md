@@ -30,6 +30,7 @@ path are registered in `infra show ux-node`.
 | Named self-hosted services; Mac Cloudflare Tunnel connectors | `US Backup` | Native UX HY2/HTTPS primary; `us2611` cold standby; no CF relay |
 | Bybit login, API, WebSocket and assets | `Bybit` | `KR HTTPS 01`; no cross-country fallback |
 | Binance web, API, WebSocket and assets | `Binance` | `KR HTTPS 01`; no cross-country fallback |
+| Gate API, WebSocket and web | `Gate` | `KR HTTPS 01` (native `146.56.184.117`); no cross-country fallback |
 | Telegram, X, Backpack and other common overseas services | `CF Edge Auto` | 4 Beijing Unicom HKG-verified CF ingress nodes |
 | Polymarket web / CLOB / Gamma / Perps | `CF HKG Auto` | Explicit measured-HK proxyIP pool |
 | Futu / moomoo domains and macOS Futu OpenD | `Futu`: `CF Edge Auto` → `DIRECT` | CF preferred; direct on failed CF health checks |
@@ -484,6 +485,17 @@ The follow-up probe also found Binance's `/api/v3/time` returning HTTP 451
 `bnbstatic.com`, including API/WebSocket subdomains. OKX's `/api/v5/public/time`
 and Backpack's `/api/v1/time` returned 200 through both CF and KR; their routing
 is unchanged. Public API success does not test authenticated product access.
+
+On 2026-12-13, Gate (`Gate = select, KR HTTPS 01`) was added with inline rules
+for `gateio.ws`, `gate.io`, `gate.com`, `gateapi.io` and `gate.tv` (ahead of
+broad sets, with no cross-country fallback), paired with adding the same five
+suffixes to the `kr` server's `gost` native-IP bypass list (`146.56.184.117`,
+`infra show kr-node`). Public GET/WebSocket and authenticated read-only CrossEx
+API checks (`/account/detail`, `/crossex/accounts`, `/crossex/positions`,
+`/crossex/open_orders`, `/crossex/fee`, `/spot/accounts`) returned HTTP 200 via
+`146.56.184.117`. Note that South Korea remains on Gate's FAQ 40959 restricted
+list, and read-only API success does not substitute for verifying the first live
+order fill.
 
 `CF SG Auto` also measured as **US** during this investigation (trace exit
 `104.28.158.203`, LAX), and failed the Bybit/Binance probes. Its historical SG
