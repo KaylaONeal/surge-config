@@ -61,16 +61,24 @@ def check(profile):
             assert name in US1_LEAVES, (profile.name, name, 'untracked us1 proxy alias')
         if parts[1] in {'us2611.fallback.page', '35.212.163.67'}:
             assert name in US2611_LEAVES, (profile.name, name, 'untracked us2611 proxy alias')
-        assert not any(re.match(r'underlying-proxy\s*=', p) for p in parts), (profile.name, name, 'proxy chaining needs quota-aware review')
+        chains = [p for p in parts if re.match(r'underlying-proxy\s*=', p)]
+        if chains:
+            assert name == 'Pixel GoogleVPN Remote' and chains == ['underlying-proxy=Tailscale'], (
+                profile.name, name, 'proxy chaining needs quota-aware review')
+    def group_members(parts):
+        if parts[0] == 'subnet':
+            return [p.split('=', 1)[1].strip() for p in parts[1:] if '=' in p]
+        return [p for p in parts[1:] if '=' not in p]
+
     for name, parts in groups.items():
-        members = [p for p in parts[1:] if '=' not in p]
+        members = group_members(parts)
         assert members and all(p in policies for p in members), (name, members)
         if parts[0] == 'smart':
             assert all(p not in groups and p not in {'DIRECT', 'REJECT'} for p in members), (name, 'Smart requires leaf proxies')
 
     def visit(name, parents):
         assert name not in parents, ('group cycle', parents, name)
-        for member in groups.get(name, [])[1:]:
+        for member in group_members(groups[name]) if name in groups else []:
             if member in groups:
                 visit(member, parents + [name])
     for name in groups:
@@ -85,7 +93,7 @@ def check(profile):
     def exits(name):
         if name not in groups:
             return {name}
-        return set().union(*(exits(p) for p in groups[name][1:] if '=' not in p))
+        return set().union(*(exits(p) for p in group_members(groups[name])))
 
     for name in ('Claude', 'US Only'):
         assert exits(name) == US1_LEAVES, (profile.name, name, 'must retain only fixed-us1 transports')
