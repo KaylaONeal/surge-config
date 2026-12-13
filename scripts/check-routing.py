@@ -373,6 +373,12 @@ def check(profile):
         if any(s in line for s in ('DOMAIN-SUFFIX,google.com,', 'DOMAIN-SUFFIX,googleapis.com,',
                                     'ChinaMax_Domain.list', '/ruleset/direct.txt', '/Google/Google.list')):
             assert youtube < i, ('YouTube shadowed by broad rule', line)
+    for vendor_suffix in ('/Apple/Apple.list,Apple', '/Microsoft/Microsoft.list,Microsoft', '/Steam/Steam.list,DIRECT'):
+        vendor_idx = next(i for i, line in enumerate(original) if line.endswith(vendor_suffix))
+        assert sum(line.endswith(vendor_suffix) for line in original) == 1, (profile.name, 'duplicate vendor rule', vendor_suffix)
+        for i, line in enumerate(original):
+            if any(s in line for s in ('Global_Domain.list', '/Global/Global.list', '/ruleset/proxy.txt')):
+                assert vendor_idx < i, (profile.name, vendor_suffix, 'shadowed by broad global list', line)
     print(f'OK {profile.name}: policy references, cycles, region pools, rule priority, {len(cases)} routes')
 
 
