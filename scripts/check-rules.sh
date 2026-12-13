@@ -158,10 +158,10 @@ if grep -Fq 'ChinaMax/ChinaMax_Domain.list' "$repo_dir/shadowrocket.conf" ||
   failed=1
 fi
 
-# Common overseas services must use CF Edge directly. A select group can retain
-# an old JP/US choice across profile reloads, defeating the desired routing.
+# Common overseas services must use CF Edge directly, while non-AI media/social/mail
+# services prefer Google VPN First (with UX -> CF Edge automatic fallback).
 for profile in "$repo_dir/surge.conf" "$repo_dir/shadowrocket.conf"; do
-  for service in Telegram Twitter Global; do
+  for service in Telegram Global; do
     expected="RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/$service/$service.list,CF Edge Auto"
     if ! grep -Fqx "$expected" "$profile"; then
       echo "FAIL $profile must route $service through CF Edge Auto" >&2
@@ -169,12 +169,31 @@ for profile in "$repo_dir/surge.conf" "$repo_dir/shadowrocket.conf"; do
     fi
   done
 
-  for domain in telegram.org t.me x.com twitter.com twimg.com; do
+  for domain in telegram.org t.me; do
     if ! grep -Fqx "DOMAIN-SUFFIX,$domain,CF Edge Auto" "$profile"; then
       echo "FAIL $profile missing inline CF Edge rule for $domain" >&2
       failed=1
     fi
   done
+
+  for service in Twitter TikTok Netflix Spotify; do
+    expected="RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/$service/$service.list,Google VPN First"
+    if ! grep -Fqx "$expected" "$profile"; then
+      echo "FAIL $profile must route $service through Google VPN First" >&2
+      failed=1
+    fi
+  done
+
+  for domain in gmail.com x.com twitter.com twimg.com tiktok.com reddit.com; do
+    if ! grep -Fqx "DOMAIN-SUFFIX,$domain,Google VPN First" "$profile"; then
+      echo "FAIL $profile missing inline Google VPN First rule for $domain" >&2
+      failed=1
+    fi
+  done
+  if ! grep -Fqx "DOMAIN,mail.google.com,Google VPN First" "$profile"; then
+    echo "FAIL $profile missing inline Google VPN First rule for mail.google.com" >&2
+    failed=1
+  fi
 
   google_rule='RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Google/Google.list,US Backup'
   if ! grep -Fqx "$google_rule" "$profile"; then

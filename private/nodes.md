@@ -90,3 +90,9 @@ There is no verified Japan exit in the current inventory.
 - `UX HTTPS Direct` (`hy.fallback.page:8443/tcp`, `ux-gost.service`, `gost 3.3.2`, UID-isolated `priority 11995`): direct Beijing Unicom probe observed `192.3.243.194 / US` (LAX), strict TLS verified, HTTP 407 unauth, gstatic 204, OpenAI 401.
 - `US2611 HTTPS` (`us2611.fallback.page:443/tcp`) and `US2611 HY2` (`us2611.fallback.page:4444/udp`): GCP `us-west1-c` (`35.212.163.67`, 190 GiB/mo guarded); direct probe observed `35.212.163.67 / US` (SEA), TCP 209 ms, gstatic 204 in 760 ms. Strictly cold standby in `US Backup`.
 - `CF Edge CU 01..04` (`104.26.0.109`, `172.67.66.108`, `162.159.135.42`, `104.26.1.109`): all 4 measured landing on CF `HKG` colo from Beijing Unicom (TCP 174–239 ms, HTTP 200 on `edge-bcd7d61c.pages.dev`).
+
+## 2026-12-13 updates
+
+- `us1.fallback.page` / `us2.fallback.page` resolved to `35.212.219.52` (replacing recycled ephemeral IP `35.212.192.172`). Updated `infra` `machines.toml` and Aliyun Shanghai `jump` (`139.196.52.175`) `udp/36000` DNAT + `/etc/sysconfig/iptables` to `35.212.219.52:4444`, restoring `US HY2 01`.
+- Tuned `us1` (`35.212.219.52`) kernel stack (`/etc/modules-load.d/bbr.conf`, `/etc/sysctl.d/99-us1-tuning.conf`, `ens4` qdisc `fq`): BBR + `fq`, `tcp_slow_start_after_idle=0`, `tcp_mtu_probing=1`, `tcp_fastopen=3`, 8 MiB `rmem_max`/`wmem_max`, and Hysteria2 `quic.maxIdleTimeout: 60s`.
+- `Pixel GoogleVPN LAN` (`192.168.50.211:1080`, bound statically in ASUS DHCP) and `Pixel GoogleVPN Remote` (`100.117.73.3:11080` via Tailscale) measured `162.120.223.197 / US (LAX)` (Google AS15169). Added `Google VPN Auto` / `Google VPN First` and updated `YouTube Auto` (`Google VPN -> UX Only -> CF Edge Auto`, `interval = 600, timeout = 5`) so non-AI YouTube, X, TikTok, Gmail, Reddit, Netflix, and Spotify prefer Google VPN when healthy without touching `Claude`, `AI`, `us1`, or `us2611`.

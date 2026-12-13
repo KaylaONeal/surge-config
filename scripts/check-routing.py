@@ -56,7 +56,7 @@ def check(profile):
         assert tuple(proxies.get(name, [])[:3]) == endpoint, (profile.name, name, 'pinned endpoint changed; remeasure egress')
     assert 'sni=hy.fallback.page' in proxies['UX HY2 Direct']
     for name, parts in proxies.items():
-        if (parts[1] in {'us1.fallback.page', 'us2.fallback.page', '35.212.192.172'}
+        if (parts[1] in {'us1.fallback.page', 'us2.fallback.page', '35.212.192.172', '35.212.219.52'}
                 or parts[1:3] == ['139.196.52.175', '36000']):
             assert name in US1_LEAVES, (profile.name, name, 'untracked us1 proxy alias')
         if parts[1] in {'us2611.fallback.page', '35.212.163.67'}:
@@ -117,8 +117,13 @@ def check(profile):
     assert exits('Fastest') == UX_LEAVES | {'KR HTTPS 01'}
     assert groups['AI'] == ['select', 'US Backup', 'UX Only']
     assert groups['Download'] == ['select', 'UX Only', 'CF Edge Auto']
-    assert groups['YouTube Auto'][:3] == ['fallback', 'UX Only', 'CF Edge Auto']
-    assert groups['YouTube'] == ['select', 'YouTube Auto', 'UX Only', 'CF Edge Auto'], 'YouTube uses UX->CF fallback without us1/us2611'
+    gvpn = 'Google VPN' if profile.name == 'surge.conf' else 'Pixel GoogleVPN LAN'
+    assert groups['YouTube Auto'][:4] == ['fallback', gvpn, 'UX Only', 'CF Edge Auto']
+    assert groups['YouTube'] == ['select', 'YouTube Auto', gvpn, 'UX Only', 'CF Edge Auto'], 'YouTube prefers Google VPN with UX->CF fallback and never us1/us2611'
+    assert groups['Google VPN Auto'][:4] == ['fallback', gvpn, 'UX Only', 'CF Edge Auto']
+    assert groups['Google VPN First'] == ['select', 'Google VPN Auto', gvpn, 'UX Only', 'CF Edge Auto']
+    for gname in ('YouTube Auto', 'YouTube', 'Google VPN Auto', 'Google VPN First'):
+        assert not exits(gname) & (US1_LEAVES | US2611_LEAVES), (profile.name, gname, 'must never touch us1/us2611')
     cf_leaves = {line.split('=', 1)[0].strip() for line in sections['[Proxy]']
                  if line.startswith('CF Edge ')}
     assert cf_leaves == {'CF Edge CU 01', 'CF Edge CU 02', 'CF Edge CU 03', 'CF Edge CU 04'}, (
@@ -247,6 +252,11 @@ def check(profile):
         'notbybit.com': 'DIRECT', 'bybit.com.example': 'DIRECT',
         'www.google.com': 'US Backup', 'maps.googleapis.com': 'US Backup',
         'www.gstatic.com': 'US Backup', 'lh3.googleusercontent.com': 'US Backup',
+        **dict.fromkeys(('mail.google.com', 'gmail.com', 'imap.gmail.com', 'inbox.google.com',
+                        'mail-attachment.googleusercontent.com', 'x.com', 'api.x.com',
+                        'twitter.com', 'pbs.twimg.com', 't.co', 'www.tiktok.com',
+                        'api.tiktokv.com', 'v16.tiktokcdn.com', 'www.reddit.com',
+                        'i.redd.it'), 'Google VPN First'),
         'chatgpt.com': 'AI', 'claude.ai': 'Claude',
         **dict.fromkeys(('ibkr.com', 'www.interactivebrokers.com', 'gateway.ibllc.com'), 'US Backup'),
         'gateway.ibllc.com.cn': 'DIRECT', 'notibkr.com': 'DIRECT', 'ibkr.com.example': 'DIRECT',
@@ -373,6 +383,15 @@ def check(profile):
         if any(s in line for s in ('DOMAIN-SUFFIX,google.com,', 'DOMAIN-SUFFIX,googleapis.com,',
                                     'ChinaMax_Domain.list', '/ruleset/direct.txt', '/Google/Google.list')):
             assert youtube < i, ('YouTube shadowed by broad rule', line)
+    tiktok = next(i for i, line in enumerate(original) if '/TikTok/TikTok.list,' in line)
+    assert sum('/TikTok/TikTok.list,' in line for line in original) == 1
+    assert original[tiktok].endswith(',Google VPN First')
+    for i, line in enumerate(original):
+        if any(s in line for s in ('ChinaMax_Domain.list', '/ruleset/direct.txt',
+                                    'Global_Domain.list', '/Global/Global.list', '/ruleset/proxy.txt')):
+            assert tiktok < i, (profile.name, 'TikTok shadowed by broad rule', line)
+    for media_suffix in ('/Twitter/Twitter.list,Google VPN First', '/Netflix/Netflix.list,Google VPN First', '/Spotify/Spotify.list,Google VPN First'):
+        assert any(line.endswith(media_suffix) for line in original), (profile.name, 'missing Google VPN First media list', media_suffix)
     for vendor_suffix in ('/Apple/Apple.list,Apple', '/Microsoft/Microsoft.list,Microsoft', '/Steam/Steam.list,DIRECT'):
         vendor_idx = next(i for i, line in enumerate(original) if line.endswith(vendor_suffix))
         assert sum(line.endswith(vendor_suffix) for line in original) == 1, (profile.name, 'duplicate vendor rule', vendor_suffix)
