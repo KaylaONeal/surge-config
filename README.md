@@ -23,6 +23,7 @@ path are registered in `infra show ux-node`.
 | Traffic | Policy | Default exit |
 |---|---|---|
 | Claude online services and API | `Claude` → `US Only` | `35.212.192.172` (us1) |
+| macOS Claude.app / Claude Duet.app processes and their children (Mac only) | `Claude` → `US Only` | us1, except LAN and exact download hosts |
 | ChatGPT / OpenAI, Google AI and other AI services | `AI` → `US Backup` (`UX Only` → `us2611`) | `192.3.243.194` (HY2 → HTTPS TCP); `35.212.163.67` cold standby |
 | Google core APIs / Search (bulk downloads excluded) | `US Backup` | `192.3.243.194` primary; `us2611` cold standby |
 | Codex / Claude installers, npm, GitHub releases and bulk Google downloads | `Download` | `UX Only` first; `CF Edge Auto` selectable (no us1/us2611) |
@@ -47,6 +48,14 @@ seven first-party suffixes run before the mixed `ai-extra.list`: `anthropic.com`
 are not added to the us1 allowlist. Google AI rules retain priority over broad
 Google, Microsoft and Global sets. Inline entries remain usable if remote
 rule lists cannot refresh.
+
+On macOS only (`#!MACOS-ONLY`), the bundle-prefix rules
+`PROCESS-NAME,/Applications/Claude.app/,Claude,include-children` and
+`PROCESS-NAME,/Applications/Claude Duet.app/,Claude,include-children` send all
+remaining traffic from those apps, their helpers and child processes (for
+example the bundled Claude Code) to us1, including shared third-party domains.
+They follow the LAN, company, ad and exact download rules, so Claude installers
+still use `Download`. Added 2026-12-18 at the user's request.
 
 ## Separate fixed exits and the us1 budget
 

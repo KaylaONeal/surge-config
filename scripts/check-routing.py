@@ -19,6 +19,7 @@ PINNED_ENDPOINTS = {
     'US2611 HTTPS': ('https', 'us2611.fallback.page', '443'),
     'US2611 HY2': ('hysteria2', 'us2611.fallback.page', '4444'),
 }
+CLAUDE_PROCESSES = ('/Applications/Claude.app/', '/Applications/Claude Duet.app/')
 CLAUDE_DOMAINS = {'anthropic.com', 'claude.ai', 'claude.com', 'claudeusercontent.com',
                   'claude.site', 'claudemcpclient.com', 'claudemcpcontent.com'}
 
@@ -161,8 +162,10 @@ def check(profile):
         # Check every original rule, including remote providers: no unseen list
         # may route arbitrary destinations to us1, even through nested groups.
         if exits(policy) & US1_LEAVES:
-            assert (fields[0] == 'DOMAIN-SUFFIX' and fields[1] in CLAUDE_DOMAINS
-                    and policy == 'Claude' and len(fields) == 3), (profile.name, 'us1 rule is not an explicit Claude allowlist entry', line)
+            assert policy == 'Claude' and (
+                fields[0] == 'DOMAIN-SUFFIX' and fields[1] in CLAUDE_DOMAINS and len(fields) == 3 or
+                fields[0] == 'PROCESS-NAME' and fields[1] in CLAUDE_PROCESSES
+                and fields[3:] == ['include-children']), (profile.name, 'us1 rule is not an explicit Claude allowlist entry', line)
         if fields[0] == 'RULE-SET' and fields[1].startswith(PREFIX):
             local = ROOT / fields[1][len(PREFIX):]
             assert local.is_file(), local
@@ -181,7 +184,8 @@ def check(profile):
             kind, value = fields[:2]
             if kind == 'FINAL':
                 return value
-            if kind == 'PROCESS-NAME' and process == value:
+            if kind == 'PROCESS-NAME' and process and (
+                    process == value or value.endswith('/') and process.startswith(value)):
                 return fields[2]
             if kind in ('IP-CIDR', 'IP-CIDR6') and address is not None and address in ip_network(value):
                 return fields[2]
@@ -319,8 +323,23 @@ def check(profile):
             assert route(host, opend) == 'Futu', (host, 'OpenD public destination bypassed')
         assert route('192.168.50.12', opend) == 'DIRECT', 'LAN must remain direct'
         assert route('unknown.example', '/tmp/Futu_OpenD') == 'DIRECT', 'Process path must be exact'
+        claude_bin = '/Applications/Claude.app/Contents/MacOS/Claude'
+        duet_helper = ('/Applications/Claude Duet.app/Contents/XPCServices/AiboComputerUseHelper.xpc'
+                       '/Contents/MacOS/AiboComputerUseHelper')
+        for app in CLAUDE_PROCESSES:
+            rule = f'PROCESS-NAME,{app},Claude,include-children'
+            assert original.count(rule) == 1, (profile.name, 'missing/duplicate Claude process rule', app)
+            assert f'#!MACOS-ONLY\n{rule}' in profile.read_text()
+        for process in (claude_bin, duet_helper, '/Applications/Claude Duet.app/Contents/MacOS/Aibo'):
+            for host in ('unknown.example', 'accounts.google.com', 'github.com', 'api.openai.com', '8.8.8.8'):
+                assert route(host, process) == 'Claude', (host, process, route(host, process))
+            assert route('192.168.50.12', process) == 'DIRECT', 'LAN must remain direct for Claude apps'
+            assert route('downloads.claude.ai', process) == 'Download', 'Claude installers must avoid us1'
+        assert route('unknown.example', '/Applications/ClaudeX.app/Contents/MacOS/ClaudeX') == 'DIRECT'
+        assert route('unknown.example', '/Applications/Claude.app') == 'DIRECT'
     else:
         assert process_rule not in original, 'macOS process rule must not enter Shadowrocket'
+        assert not any(line.startswith('PROCESS-NAME,') for line in original), 'macOS process rules must not enter Shadowrocket'
     if profile.name == 'surge.conf':
         cases.update(dict.fromkeys(('argotunnel.com', 'region1.v2.argotunnel.com',
                                    'region2.v2.argotunnel.com'), 'US Backup'))
