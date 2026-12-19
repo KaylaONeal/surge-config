@@ -125,6 +125,16 @@ def check(profile):
     assert groups['Google VPN First'] == ['select', 'Google VPN Auto', gvpn, 'UX Only', 'CF Edge Auto']
     for gname in ('YouTube Auto', 'YouTube', 'Google VPN Auto', 'Google VPN First'):
         assert not exits(gname) & (US1_LEAVES | US2611_LEAVES), (profile.name, gname, 'must never touch us1/us2611')
+    if profile.name == 'surge.conf':
+        assert 'udp-relay=false' in proxies['Pixel GoogleVPN LAN'], 'Pixel GoogleVPN LAN must disable broken UDP relay'
+        assert 'udp-relay=true' not in proxies['Pixel GoogleVPN LAN'], 'Pixel GoogleVPN LAN must not enable UDP relay'
+        gvpn_subnet = [
+            (p.split('=', 1)[0].strip().strip('"\''), p.split('=', 1)[1].strip())
+            for p in groups['Google VPN'][1:] if '=' in p
+        ]
+        assert ('ROUTER:192.168.50.1', 'Pixel GoogleVPN LAN') in gvpn_subnet, (
+            'Google VPN subnet group must match wired home router ROUTER:192.168.50.1'
+        )
     cf_leaves = {line.split('=', 1)[0].strip() for line in sections['[Proxy]']
                  if line.startswith('CF Edge ')}
     assert cf_leaves == {'CF Edge CU 01', 'CF Edge CU 02', 'CF Edge CU 03', 'CF Edge CU 04'}, (
