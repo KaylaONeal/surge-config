@@ -14,6 +14,13 @@ const SECRET_NAMES = [
   "US2611_HYSTERIA_PASSWORD",
 ];
 
+const CF_UX_SECRET_NAMES = [
+  "HTTPS_USERNAME",
+  "HTTPS_PASSWORD",
+  "HY2_PASSWORD",
+  "EDGETUNNEL_UUID",
+];
+
 function secureEqual(actual, expected) {
   const a = new TextEncoder().encode(actual || "");
   const b = new TextEncoder().encode(expected || "");
@@ -69,7 +76,11 @@ function render(template, values) {
   });
 }
 
-function installerPage(baseUrl) {
+function installerPage(
+  baseUrl,
+  heading = "一键安装代理配置",
+  subtitle = "Surge 会每天从此受保护地址更新。Shadowrocket 将此地址添加为远程配置。",
+) {
   const surgeUrl = `${baseUrl}/surge.conf`;
   const shadowrocketUrl = `${baseUrl}/shadowrocket.conf`;
   const surgeImport = `surge:///install-config?url=${encodeURIComponent(surgeUrl)}`;
@@ -79,14 +90,14 @@ function installerPage(baseUrl) {
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>代理配置安装</title>
+<title>${heading}</title>
 <style>
 body{font:16px system-ui;max-width:560px;margin:48px auto;padding:0 20px;color:#172033}
 h1{font-size:26px}a{display:block;margin:16px 0;padding:16px;border-radius:12px;background:#1769e0;color:#fff;text-align:center;text-decoration:none}
 p{line-height:1.6;color:#536075}.secondary{background:#303846}
 </style>
-<h1>一键安装代理配置</h1>
-<p>Surge 会每天从此受保护地址更新。Shadowrocket 将此地址添加为远程配置。</p>
+<h1>${heading}</h1>
+<p>${subtitle}</p>
 <a href="${surgeImport}">导入 Surge</a>
 <a class="secondary" href="${shadowrocketImport}">导入 Shadowrocket</a>
 </html>`;
@@ -99,7 +110,25 @@ export default {
 
     const parts = url.pathname.split("/").filter(Boolean);
     const suppliedToken = parts.shift() || "";
-    if (!secureEqual(suppliedToken, env.ACCESS_TOKEN)) {
+
+    let profileConfig = null;
+    if (env.ACCESS_TOKEN && secureEqual(suppliedToken, env.ACCESS_TOKEN)) {
+      profileConfig = {
+        templatePrefix: "",
+        secretNames: SECRET_NAMES,
+        heading: "一键安装代理配置",
+        subtitle: "Surge 会每天从此受保护地址更新。Shadowrocket 将此地址添加为远程配置。",
+      };
+    } else if (env.CF_UX_ACCESS_TOKEN && secureEqual(suppliedToken, env.CF_UX_ACCESS_TOKEN)) {
+      profileConfig = {
+        templatePrefix: "profiles/cf-ux/",
+        secretNames: CF_UX_SECRET_NAMES,
+        heading: "一键安装代理配置（CF + UX）",
+        subtitle: "外网走 CF Edge / UX 自动容灾，Google / Codex / AI 走 UX，国内直连。Surge 会每天从此地址更新。",
+      };
+    }
+
+    if (!profileConfig) {
       return textResponse("not found\n", 404);
     }
 
@@ -107,7 +136,7 @@ export default {
     const resource = parts.join("/");
 
     if (!resource) {
-      return new Response(installerPage(baseUrl), {
+      return new Response(installerPage(baseUrl, profileConfig.heading, profileConfig.subtitle), {
         headers: {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "private, no-store",
@@ -122,9 +151,9 @@ export default {
     }
 
     try {
-      const values = Object.fromEntries(SECRET_NAMES.map((name) => [name, env[name]]));
+      const values = Object.fromEntries(profileConfig.secretNames.map((name) => [name, env[name]]));
       values.SURGE_MANAGED_URL = `${baseUrl}/surge.conf`;
-      const rendered = render(await loadTemplate(resource, env), values);
+      const rendered = render(await loadTemplate(`${profileConfig.templatePrefix}${resource}`, env), values);
       return textResponse(rendered, 200, {
         "content-disposition": `inline; filename="${resource}"`,
       });

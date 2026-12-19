@@ -6,10 +6,13 @@ repo_raw_prefix=https://raw.githubusercontent.com/KaylaONeal/surge-config/main/
 failed=0
 
 python3 "$repo_dir/scripts/check-routing.py" || failed=1
+python3 "$repo_dir/scripts/check-cf-ux-routing.py" || failed=1
 
 urls=$(
-  grep -hEo 'https://[^,[:space:]]+\.(list|txt)' \
-    "$repo_dir/surge.conf" "$repo_dir/shadowrocket.conf" |
+  grep -hEo '^(RULE-SET|DOMAIN-SET),https://[^,[:space:]]+\.(list|txt|conf)' \
+    "$repo_dir/surge.conf" "$repo_dir/shadowrocket.conf" \
+    "$repo_dir/profiles/cf-ux/surge.conf" "$repo_dir/profiles/cf-ux/shadowrocket.conf" |
+    sed -E 's/^(RULE-SET|DOMAIN-SET),//' |
     sort -u
 )
 
