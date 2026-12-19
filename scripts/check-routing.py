@@ -135,6 +135,15 @@ def check(profile):
         assert ('ROUTER:192.168.50.1', 'Pixel GoogleVPN LAN') in gvpn_subnet, (
             'Google VPN subnet group must match wired home router ROUTER:192.168.50.1'
         )
+        home_lan_subnet = [
+            (p.split('=', 1)[0].strip().strip('"\''), p.split('=', 1)[1].strip())
+            for p in groups['Home LAN'][1:] if '=' in p
+        ]
+        assert ('default', 'Tailscale') in home_lan_subnet
+        assert ('ROUTER:192.168.50.1', 'DIRECT') in home_lan_subnet
+        assert ('SSID:X1', 'DIRECT') in home_lan_subnet
+        assert ('SSID:X', 'DIRECT') in home_lan_subnet
+        assert not exits('Home LAN') & (US1_LEAVES | US2611_LEAVES), 'Home LAN must never touch us1/us2611'
     cf_leaves = {line.split('=', 1)[0].strip() for line in sections['[Proxy]']
                  if line.startswith('CF Edge ')}
     assert cf_leaves == {'CF Edge CU 01', 'CF Edge CU 02', 'CF Edge CU 03', 'CF Edge CU 04'}, (
@@ -167,7 +176,12 @@ def check(profile):
     original = sections['[Rule]']
     for line in original:
         fields = [p.strip() for p in line.split(',')]
-        policy = fields[1] if fields[0] == 'FINAL' else fields[2]
+        if fields[0] == 'FINAL':
+            policy = fields[1]
+        elif fields[0] in ('AND', 'OR', 'NOT'):
+            policy = fields[-1]
+        else:
+            policy = fields[2]
         assert policy in policies, (profile.name, 'undefined policy', line)
         # Check every original rule, including remote providers: no unseen list
         # may route arbitrary destinations to us1, even through nested groups.
@@ -192,6 +206,8 @@ def check(profile):
             address = None
         for fields in rules:
             kind, value = fields[:2]
+            if kind in ('AND', 'OR', 'NOT'):
+                continue
             if kind == 'FINAL':
                 return value
             if kind == 'PROCESS-NAME' and process and (
@@ -322,7 +338,13 @@ def check(profile):
     cases.update(dict.fromkeys(('futuapi.com.example', 'notfutuin.com',
                               'qtlcdn.com.example', 'unrelated.im.qcloud.com',
                               'other.launches.appsflyersdk.com', '43.163.63.149',
-                              '47.254.236.221', '192.168.50.12'), 'DIRECT'))
+                              '47.254.236.221', '192.168.1.1'), 'DIRECT'))
+    cases['192.168.50.12'] = 'Home LAN' if profile.name == 'surge.conf' else 'DIRECT'
+    cases['100.117.73.3'] = 'Tailscale' if profile.name == 'surge.conf' else 'DIRECT'
+    cases.update(dict.fromkeys(('139.196.52.175', '49.235.132.171',
+                                'derp20c.tailscale.com', 'derp26c.tailscale.com'), 'DIRECT'))
+    cases.update(dict.fromkeys(('controlplane.tailscale.com', 'login.tailscale.com',
+                                'api.tailscale.com', 'log.tailscale.com'), 'US Backup'))
     opend = '/Applications/Futu_OpenD.app/Contents/MacOS/Futu_OpenD'
     process_rule = f'PROCESS-NAME,{opend},Futu'
     if profile.name == 'surge.conf':
@@ -331,7 +353,8 @@ def check(profile):
         assert 'evaluate-before-use = false' in groups['Futu']
         for host in ('170.106.47.242', '106.55.66.56', '47.250.12.193', 'unknown.example'):
             assert route(host, opend) == 'Futu', (host, 'OpenD public destination bypassed')
-        assert route('192.168.50.12', opend) == 'DIRECT', 'LAN must remain direct'
+        assert route('192.168.50.12', opend) == 'Home LAN', 'Home LAN traffic from OpenD must use Home LAN'
+        assert route('192.168.1.1', opend) == 'DIRECT', 'Non-home LAN must remain direct'
         assert route('unknown.example', '/tmp/Futu_OpenD') == 'DIRECT', 'Process path must be exact'
         claude_bin = '/Applications/Claude.app/Contents/MacOS/Claude'
         duet_helper = ('/Applications/Claude Duet.app/Contents/XPCServices/AiboComputerUseHelper.xpc'
@@ -343,7 +366,8 @@ def check(profile):
         for process in (claude_bin, duet_helper, '/Applications/Claude Duet.app/Contents/MacOS/Aibo'):
             for host in ('unknown.example', 'accounts.google.com', 'github.com', 'api.openai.com', '8.8.8.8'):
                 assert route(host, process) == 'Claude', (host, process, route(host, process))
-            assert route('192.168.50.12', process) == 'DIRECT', 'LAN must remain direct for Claude apps'
+            assert route('192.168.50.12', process) == 'Home LAN', 'Home LAN must use Home LAN for Claude apps'
+            assert route('192.168.1.1', process) == 'DIRECT', 'Non-home LAN must remain direct for Claude apps'
             assert route('downloads.claude.ai', process) == 'Download', 'Claude installers must avoid us1'
         assert route('unknown.example', '/Applications/ClaudeX.app/Contents/MacOS/ClaudeX') == 'DIRECT'
         assert route('unknown.example', '/Applications/Claude.app') == 'DIRECT'
