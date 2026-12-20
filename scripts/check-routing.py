@@ -64,8 +64,11 @@ def check(profile):
             assert name in US2611_LEAVES, (profile.name, name, 'untracked us2611 proxy alias')
         chains = [p for p in parts if re.match(r'underlying-proxy\s*=', p)]
         if chains:
-            assert name == 'Pixel GoogleVPN Remote' and chains == ['underlying-proxy=Tailscale'], (
-                profile.name, name, 'proxy chaining needs quota-aware review')
+            assert (
+                name == 'Pixel GoogleVPN Remote'
+                and chains == ['underlying-proxy=Tailscale']
+                and tuple(parts[:3]) == ('socks5', '192.168.50.211', '1080')
+            ), (profile.name, name, 'proxy chaining needs quota-aware review')
     def group_members(parts):
         if parts[0] == 'subnet':
             return [p.split('=', 1)[1].strip() for p in parts[1:] if '=' in p]
@@ -340,6 +343,7 @@ def check(profile):
                               'other.launches.appsflyersdk.com', '43.163.63.149',
                               '47.254.236.221', '192.168.1.1'), 'DIRECT'))
     cases['192.168.50.12'] = 'Home LAN' if profile.name == 'surge.conf' else 'DIRECT'
+    cases['192.168.50.211'] = 'Home LAN' if profile.name == 'surge.conf' else 'DIRECT'
     cases['100.117.73.3'] = 'Tailscale' if profile.name == 'surge.conf' else 'DIRECT'
     cases.update(dict.fromkeys(('139.196.52.175', '49.235.132.171',
                                 'derp20c.tailscale.com', 'derp26c.tailscale.com'), 'DIRECT'))
