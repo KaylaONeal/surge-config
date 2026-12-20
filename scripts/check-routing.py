@@ -344,7 +344,8 @@ def check(profile):
     cases.update(dict.fromkeys(('139.196.52.175', '49.235.132.171',
                                 'derp20c.tailscale.com', 'derp26c.tailscale.com'), 'DIRECT'))
     cases.update(dict.fromkeys(('controlplane.tailscale.com', 'login.tailscale.com',
-                                'api.tailscale.com', 'log.tailscale.com'), 'US Backup'))
+                                'console.tailscale.com', 'api.tailscale.com',
+                                'log.tailscale.com'), 'US Backup'))
     opend = '/Applications/Futu_OpenD.app/Contents/MacOS/Futu_OpenD'
     process_rule = f'PROCESS-NAME,{opend},Futu'
     if profile.name == 'surge.conf':
@@ -386,6 +387,9 @@ def check(profile):
         ts_rule = 'DOMAIN-SUFFIX,tail2127dd.ts.net,Tailscale'
         lan_idx = next(i for i, line in enumerate(original) if '/Lan/Lan.list,DIRECT' in line)
         assert original.index(ts_rule) < lan_idx, (profile.name, 'Tailscale rule shadowed by Lan.list')
+        real_ip_line = next(line for line in sections['[General]'] if line.startswith('always-real-ip'))
+        for ts_host in ('controlplane.tailscale.com', 'log.tailscale.com'):
+            assert ts_host in real_ip_line, (profile.name, 'TailscaleKit IP_BOUND_IF needs real IP', ts_host)
     for domain in CLAUDE_DOMAINS:
         rule = f'DOMAIN-SUFFIX,{domain},Claude'
         assert original.count(rule) == 1, (profile.name, 'missing/duplicate Claude rule', domain)
