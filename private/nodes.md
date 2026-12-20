@@ -100,3 +100,4 @@ There is no verified Japan exit in the current inventory.
 ## 2026-12-20 updates
 
 - `Pixel GoogleVPN Remote` moved from `100.117.73.3:11080` (`com.zw.pixel-socks-fwd`, retired) to direct LAN `192.168.50.211:1080` via Tailscale HA Subnet Router (`mini-pixel-bridge` + `pro15` both advertising and enabled for `192.168.50.0/24`).
+- `Pixel GoogleVPN LAN` (`192.168.50.211:1080`) leaked to Beijing Unicom (`114.249.27.128`) while `http://www.gstatic.com/generate_204` still returned `204` in ~102ms from mainland China, preventing failover on iPhone/iPad Wi-Fi. Switched `Pixel GoogleVPN LAN`, `Pixel GoogleVPN Remote`, `YouTube Auto`, and `Google VPN Auto` health checks in `surge.conf` and `shadowrocket.conf` to `http://www.youtube.com/generate_204` (which times out on mainland leak and returns `204` in ~7ms over overseas proxies).

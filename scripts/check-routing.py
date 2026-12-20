@@ -123,14 +123,18 @@ def check(profile):
     assert groups['Download'] == ['select', 'UX Only', 'CF Edge Auto']
     gvpn = 'Google VPN' if profile.name == 'surge.conf' else 'Pixel GoogleVPN LAN'
     assert groups['YouTube Auto'][:4] == ['fallback', gvpn, 'UX Only', 'CF Edge Auto']
+    assert 'url = http://www.youtube.com/generate_204' in groups['YouTube Auto'], (profile.name, 'YouTube Auto must probe YouTube to detect CN GoogleVPN leak')
     assert groups['YouTube'] == ['select', 'YouTube Auto', gvpn, 'UX Only', 'CF Edge Auto'], 'YouTube prefers Google VPN with UX->CF fallback and never us1/us2611'
     assert groups['Google VPN Auto'][:4] == ['fallback', gvpn, 'UX Only', 'CF Edge Auto']
+    assert 'url = http://www.youtube.com/generate_204' in groups['Google VPN Auto'], (profile.name, 'Google VPN Auto must probe YouTube to detect CN GoogleVPN leak')
     assert groups['Google VPN First'] == ['select', 'Google VPN Auto', gvpn, 'UX Only', 'CF Edge Auto']
     for gname in ('YouTube Auto', 'YouTube', 'Google VPN Auto', 'Google VPN First'):
         assert not exits(gname) & (US1_LEAVES | US2611_LEAVES), (profile.name, gname, 'must never touch us1/us2611')
     if profile.name == 'surge.conf':
         assert 'udp-relay=false' in proxies['Pixel GoogleVPN LAN'], 'Pixel GoogleVPN LAN must disable broken UDP relay'
         assert 'udp-relay=true' not in proxies['Pixel GoogleVPN LAN'], 'Pixel GoogleVPN LAN must not enable UDP relay'
+        for pname in ('Pixel GoogleVPN LAN', 'Pixel GoogleVPN Remote'):
+            assert 'test-url=http://www.youtube.com/generate_204' in proxies[pname], (pname, 'must test YouTube instead of gstatic')
         gvpn_subnet = [
             (p.split('=', 1)[0].strip().strip('"\''), p.split('=', 1)[1].strip())
             for p in groups['Google VPN'][1:] if '=' in p
