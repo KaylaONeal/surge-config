@@ -1,6 +1,6 @@
 # NAME: AI-Extra
 # DESC: Maintained AI/LLM product and exact dependency domains
-# UPDATED: 2026-11-01
+# UPDATED: 2026-12-23
 # TYPE: Surge RULE-SET (Shadowrocket compatible)
 # POLICY: AI -> UX Only. Inline Claude rules in both profiles take priority
 # over this mixed list; exact installer rules take priority over Claude.
@@ -37,6 +37,24 @@ DOMAIN,js.stripe.com
 DOMAIN,o207216.ingest.sentry.io
 DOMAIN,o33249.ingest.sentry.io
 DOMAIN,humb.apple.com
+
+# --- Apple Intelligence / Siri / Private Cloud Compute ---
+DOMAIN,guzzoni.apple.com
+DOMAIN-SUFFIX,smoot.apple.com
+DOMAIN,gspe1-ssl.ls.apple.com
+DOMAIN,gs-loc-cn.apple.com
+DOMAIN-SUFFIX,apple-relay.apple.com
+DOMAIN,apple-relay.cloudflare.com
+DOMAIN-SUFFIX,apple-relay.fastly-edge.com
+DOMAIN,cp4.cloudflare.com
+DOMAIN,smp-device-content.apple.com
+DOMAIN,xp.apple.com
+DOMAIN,bag.itunes.apple.com
+DOMAIN,p150-acsegateway.icloud.com
+DOMAIN,gateway.icloud.com
+DOMAIN,setup.icloud.com
+DOMAIN,mesu.apple.com
+DOMAIN,gdmf.apple.com
 DOMAIN-SUFFIX,ct.sendgrid.net
 
 # --- Anthropic ---
