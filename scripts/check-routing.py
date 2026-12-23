@@ -472,6 +472,11 @@ def check(profile):
             assert tiktok < i, (profile.name, 'TikTok shadowed by broad rule', line)
     for media_suffix in ('/Twitter/Twitter.list,Google VPN First', '/Netflix/Netflix.list,Google VPN First', '/Spotify/Spotify.list,Google VPN First'):
         assert any(line.endswith(media_suffix) for line in original), (profile.name, 'missing Google VPN First media list', media_suffix)
+    if profile.name == 'surge.conf':
+        sys_idx = original.index('RULE-SET,SYSTEM,DIRECT')
+        for host in ('guzzoni.apple.com', 'gspe1-ssl.ls.apple.com', 'gs-loc-cn.apple.com', 'apple-relay.cloudflare.com', 'cp4.cloudflare.com'):
+            idx = next(i for i, l in enumerate(original) if l == f'DOMAIN,{host},AI')
+            assert idx < sys_idx, (profile.name, 'Apple AI rule shadowed by RULE-SET,SYSTEM,DIRECT', host)
     for vendor_suffix in ('/Apple/Apple.list,Apple', '/Microsoft/Microsoft.list,Microsoft', '/Steam/Steam.list,DIRECT'):
         vendor_idx = next(i for i, line in enumerate(original) if line.endswith(vendor_suffix))
         assert sum(line.endswith(vendor_suffix) for line in original) == 1, (profile.name, 'duplicate vendor rule', vendor_suffix)
