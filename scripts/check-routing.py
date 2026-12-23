@@ -118,17 +118,20 @@ def check(profile):
         profile.name, 'US Backup must strictly be fallback with UX Only before us2611 standby')
     assert exits('US Backup') == UX_LEAVES | US2611_LEAVES
     assert exits('US Auto') == UX_LEAVES
+    assert groups['Overseas Fast'][:3] == ['fallback', 'UX Only', 'CF Edge Auto']
+    assert not exits('Overseas Fast') & (US1_LEAVES | US2611_LEAVES), (profile.name, 'Overseas Fast must never touch us1/us2611')
+    assert groups['Fastest'][:4] == ['fallback', 'UX HY2 Direct', 'UX HTTPS Direct', 'KR HTTPS 01']
     assert exits('Fastest') == UX_LEAVES | {'KR HTTPS 01'}
     assert groups['AI'] == ['select', 'US Backup', 'UX Only']
     assert groups['Download'] == ['select', 'UX Only', 'CF Edge Auto']
     gvpn = 'Google VPN' if profile.name == 'surge.conf' else 'Pixel GoogleVPN LAN'
-    assert groups['YouTube Auto'][:4] == ['fallback', gvpn, 'UX Only', 'CF Edge Auto']
+    assert groups['YouTube Auto'][:4] == ['fallback', 'UX Only', gvpn, 'CF Edge Auto']
     assert 'url = http://www.youtube.com/generate_204' in groups['YouTube Auto'], (profile.name, 'YouTube Auto must probe YouTube to detect CN GoogleVPN leak')
-    assert groups['YouTube'] == ['select', 'YouTube Auto', gvpn, 'UX Only', 'CF Edge Auto'], 'YouTube prefers Google VPN with UX->CF fallback and never us1/us2611'
-    assert groups['Google VPN Auto'][:4] == ['fallback', gvpn, 'UX Only', 'CF Edge Auto']
+    assert groups['YouTube'] == ['select', 'YouTube Auto', 'UX Only', gvpn, 'CF Edge Auto'], 'YouTube prefers UX Only with Google VPN->CF fallback and never us1/us2611'
+    assert groups['Google VPN Auto'][:4] == ['fallback', 'UX Only', gvpn, 'CF Edge Auto']
     assert 'url = http://www.youtube.com/generate_204' in groups['Google VPN Auto'], (profile.name, 'Google VPN Auto must probe YouTube to detect CN GoogleVPN leak')
-    assert groups['Google VPN First'] == ['select', 'Google VPN Auto', gvpn, 'UX Only', 'CF Edge Auto']
-    for gname in ('YouTube Auto', 'YouTube', 'Google VPN Auto', 'Google VPN First'):
+    assert groups['Google VPN First'] == ['select', 'Google VPN Auto', 'UX Only', gvpn, 'CF Edge Auto']
+    for gname in ('Overseas Fast', 'Fastest', 'YouTube Auto', 'YouTube', 'Google VPN Auto', 'Google VPN First'):
         assert not exits(gname) & (US1_LEAVES | US2611_LEAVES), (profile.name, gname, 'must never touch us1/us2611')
     if profile.name == 'surge.conf':
         assert 'udp-relay=false' in proxies['Pixel GoogleVPN LAN'], 'Pixel GoogleVPN LAN must disable broken UDP relay'
@@ -243,7 +246,10 @@ def check(profile):
                         'gateway.ntfyx.me', 'gateway.staging.ntfyx.me', 'status.ntfyx.me',
                         'quant.fallback.page', 'llm-api.fallback.page', 'share.fallback.page',
                         'arb.fallback.page', 'discord.fallback.page',
-                        'config.fallback.page'), 'US Backup'),
+                        'config.fallback.page', 'notify.fallback.page',
+                        'tvsig.fallback.page'), 'US Backup'),
+        'pkgs.omarchy.org': 'Overseas Fast', 'stable-mirror.omarchy.org': 'Overseas Fast',
+        'telegram.org': 'Overseas Fast', 't.me': 'Overseas Fast',
         'notntfyx.me': 'DIRECT', 'ntfyx.me.example': 'DIRECT',
         'quant.fallback.page.example': 'DIRECT', 'unrelated.fallback.page': 'DIRECT',
         'llm-api.fallback.page.example': 'DIRECT', 'sub.llm-api.fallback.page': 'DIRECT',

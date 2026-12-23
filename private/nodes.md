@@ -101,3 +101,10 @@ There is no verified Japan exit in the current inventory.
 
 - `Pixel GoogleVPN Remote` moved from `100.117.73.3:11080` (`com.zw.pixel-socks-fwd`, retired) to direct LAN `192.168.50.211:1080` via Tailscale HA Subnet Router (`mini-pixel-bridge` + `pro15` both advertising and enabled for `192.168.50.0/24`).
 - `Pixel GoogleVPN LAN` (`192.168.50.211:1080`) leaked to Beijing Unicom (`114.249.27.128`) while `http://www.gstatic.com/generate_204` still returned `204` in ~102ms from mainland China, preventing failover on iPhone/iPad Wi-Fi. Switched `Pixel GoogleVPN LAN`, `Pixel GoogleVPN Remote`, `YouTube Auto`, and `Google VPN Auto` health checks in `surge.conf` and `shadowrocket.conf` to `http://www.youtube.com/generate_204` (which times out on mainland leak and returns `204` in ~7ms over overseas proxies).
+
+## 2026-12-23 updates
+
+- Tuned `racknerd` (`192.3.243.194`) Hysteria2 (`v2.12.0`) after A/B benchmarking `bbrProfile: aggressive` vs Brutal (N=5, `scripts/bench-network.py`):
+  - Backups preserved on `racknerd`: `/etc/hysteria/config.yaml.bak-20261223` and `/etc/sysctl.d/99-ux-tuning.conf.bak-20261223`.
+  - Kept Brutal (`ignoreClientBandwidth: false`, `bandwidth: 500 mbps`, Surge `download-bandwidth=300` verified via server log `"tx": 39321600`), QUIC windows (`16/32 MiB` stream, `32/64 MiB` conn, `maxIdleTimeout: 60s`), `32 MiB` UDP kernel buffers in `/etc/sysctl.d/99-ux-tuning.conf` (`0` new `UdpRcvbufErrors`), and idempotent UDP port-hopping (`20000:29999 -> 5000` via `/etc/systemd/system/hysteria-server.service.d/30-port-hopping.conf` using `/usr/sbin/iptables -w 10`; verified live `PREROUTING` hit counters).
+  - `UX HY2 Direct` measured `82.73 Mbps` median `[78.05, 95.60]` (1-stream 20 MB `dl.google.com`) and `120.29 Mbps` median `[114.21, 131.67]` (4-stream, matching tonight's `119.3 Mbps` direct `en0` Beijing Unicom ceiling), `0/5` errors, verified exit `192.3.243.194 / US (LAX)`.

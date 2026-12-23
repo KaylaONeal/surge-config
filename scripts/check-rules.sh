@@ -111,15 +111,15 @@ for profile in "$repo_dir/surge.conf" "$repo_dir/shadowrocket.conf"; do
 done
 
 surge_domestic_set='DOMAIN-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/ChinaMax/ChinaMax_Domain.list,DIRECT'
-surge_overseas_set='DOMAIN-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Global/Global_Domain.list,CF Edge Auto'
+surge_overseas_set='DOMAIN-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Global/Global_Domain.list,Overseas Fast'
 shadowrocket_domestic_set='RULE-SET,https://raw.githubusercontent.com/Loyalsoldier/surge-rules/release/ruleset/direct.txt,DIRECT'
-shadowrocket_overseas_set='RULE-SET,https://raw.githubusercontent.com/Loyalsoldier/surge-rules/release/ruleset/proxy.txt,CF Edge Auto'
+shadowrocket_overseas_set='RULE-SET,https://raw.githubusercontent.com/Loyalsoldier/surge-rules/release/ruleset/proxy.txt,Overseas Fast'
 if ! grep -Fqx "$surge_domestic_set" "$repo_dir/surge.conf"; then
   echo "FAIL surge.conf must use the full ChinaMax domain set as DIRECT" >&2
   failed=1
 fi
 if ! grep -Fqx "$surge_overseas_set" "$repo_dir/surge.conf"; then
-  echo "FAIL surge.conf must use the full Global domain set through CF Edge" >&2
+  echo "FAIL surge.conf must use the full Global domain set through Overseas Fast" >&2
   failed=1
 fi
 if ! grep -Fqx "$shadowrocket_domestic_set" "$repo_dir/shadowrocket.conf"; then
@@ -127,7 +127,7 @@ if ! grep -Fqx "$shadowrocket_domestic_set" "$repo_dir/shadowrocket.conf"; then
   failed=1
 fi
 if ! grep -Fqx "$shadowrocket_overseas_set" "$repo_dir/shadowrocket.conf"; then
-  echo "FAIL shadowrocket.conf must use Loyalsoldier proxy rules through CF Edge" >&2
+  echo "FAIL shadowrocket.conf must use Loyalsoldier proxy rules through Overseas Fast" >&2
   failed=1
 fi
 
@@ -135,7 +135,7 @@ for profile in "$repo_dir/surge.conf" "$repo_dir/shadowrocket.conf"; do
   proxy_extra='RULE-SET,https://raw.githubusercontent.com/KaylaONeal/surge-config/main/rules/proxy-extra.list,CF Edge Auto'
   proxy_extra_line=$(grep -nF "$proxy_extra" "$profile" | head -1 | cut -d: -f1)
   first_broad_direct_line=$(grep -nE 'ChinaMax/ChinaMax_Domain\.list,DIRECT|Loyalsoldier/surge-rules/release/ruleset/direct\.txt,DIRECT' "$profile" | head -1 | cut -d: -f1)
-  first_broad_proxy_line=$(grep -nE 'Global/Global_Domain\.list,CF Edge Auto|Loyalsoldier/surge-rules/release/ruleset/proxy\.txt,CF Edge Auto' "$profile" | head -1 | cut -d: -f1)
+  first_broad_proxy_line=$(grep -nE 'Global/Global_Domain\.list,Overseas Fast|Loyalsoldier/surge-rules/release/ruleset/proxy\.txt,Overseas Fast' "$profile" | head -1 | cut -d: -f1)
   core_ai_line=$(grep -nF 'DOMAIN-SUFFIX,openai.com,AI' "$profile" | head -1 | cut -d: -f1)
   core_google_line=$(grep -nF 'DOMAIN-SUFFIX,google.com,US Backup' "$profile" | head -1 | cut -d: -f1)
   if [[ -z "$proxy_extra_line" || -z "$first_broad_direct_line" || -z "$first_broad_proxy_line" ||
@@ -161,20 +161,20 @@ if grep -Fq 'ChinaMax/ChinaMax_Domain.list' "$repo_dir/shadowrocket.conf" ||
   failed=1
 fi
 
-# Common overseas services must use CF Edge directly, while non-AI media/social/mail
-# services prefer Google VPN First (with UX -> CF Edge automatic fallback).
+# Common non-crypto overseas services use Overseas Fast (UX Only -> CF Edge fallback),
+# while media/social/mail use Google VPN First (UX Only -> Google VPN -> CF Edge fallback).
 for profile in "$repo_dir/surge.conf" "$repo_dir/shadowrocket.conf"; do
   for service in Telegram Global; do
-    expected="RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/$service/$service.list,CF Edge Auto"
+    expected="RULE-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/$service/$service.list,Overseas Fast"
     if ! grep -Fqx "$expected" "$profile"; then
-      echo "FAIL $profile must route $service through CF Edge Auto" >&2
+      echo "FAIL $profile must route $service through Overseas Fast" >&2
       failed=1
     fi
   done
 
   for domain in telegram.org t.me; do
-    if ! grep -Fqx "DOMAIN-SUFFIX,$domain,CF Edge Auto" "$profile"; then
-      echo "FAIL $profile missing inline CF Edge rule for $domain" >&2
+    if ! grep -Fqx "DOMAIN-SUFFIX,$domain,Overseas Fast" "$profile"; then
+      echo "FAIL $profile missing inline Overseas Fast rule for $domain" >&2
       failed=1
     fi
   done
@@ -353,7 +353,7 @@ for profile in "$repo_dir/surge.conf" "$repo_dir/shadowrocket.conf"; do
   ibkr_policy='US Backup'
   ibkr_rule="RULE-SET,https://raw.githubusercontent.com/KaylaONeal/surge-config/main/rules/ibkr.list,$ibkr_policy"
   ibkr_line=$(grep -nF "$ibkr_rule" "$profile" | head -1 | cut -d: -f1)
-  global_line=$(grep -n 'ios_rule_script/master/rule/Surge/Global/Global.list,CF Edge Auto' "$profile" | head -1 | cut -d: -f1)
+  global_line=$(grep -n 'ios_rule_script/master/rule/Surge/Global/Global.list,Overseas Fast' "$profile" | head -1 | cut -d: -f1)
   mainland_line=$(grep -nF 'DOMAIN-SUFFIX,ibllc.com.cn,DIRECT' "$profile" | head -1 | cut -d: -f1)
 
   if [[ -z "$ibkr_line" || -z "$global_line" || "$ibkr_line" -ge "$global_line" ]]; then
